@@ -29,7 +29,12 @@ ENV PORT=8080 \
 # debugger UI and the subscription API, and adds an unauthenticated
 # /healthz for Railway's healthcheck. Anonymous subscribing stays off.
 COPY Caddyfile /etc/caddy/Caddyfile
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
 
 EXPOSE 8080
 
+# Entrypoint derives iss/aud from the live Railway domain if the configured
+# values resolved empty or still hold the localhost defaults, then execs.
+ENTRYPOINT ["/entrypoint.sh"]
 CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]

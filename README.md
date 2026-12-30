@@ -1,6 +1,6 @@
 # Mercure
 
-[![Deploy on Railway](https://railway.app/button.svg)](https://railway.com/deploy/mercure?utm_campaign=mercure)
+[![Deploy on Railway](https://railway.app/button.svg)](https://railway.com/deploy/mercure-1?utm_campaign=mercure)
 
 ![Mercure hub: app server publishes, browsers and phones subscribe over SSE](assets/mercure-hub.png)
 

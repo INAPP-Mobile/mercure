@@ -1,0 +1,79 @@
+# Mercure hub on Railway.
+# Railway terminates TLS at its edge and injects $PORT; the hub binds that
+# port on plain HTTP and never tries to obtain its own certificate.
+{
+	auto_https off
+}
+
+:{$PORT:8080} {
+	mercure {
+		# Trusted issuer: the exact `iss` claim access tokens must carry.
+		# The template pins this to https://<your Railway domain>; mint
+		# tokens with that issuer and with `aud` set to the hub URL
+		# (MERCURE_RESOURCE_IDENTIFIER), or the hub rejects them.
+		issuer {$MERCURE_TRUSTED_ISSUERS:https://localhost} {
+			publisher {
+				jwt {env.MERCURE_PUBLISHER_JWT_KEY} {env.MERCURE_PUBLISHER_JWT_ALG}
+			}
+			subscriber {
+				jwt {env.MERCURE_SUBSCRIBER_JWT_KEY} {env.MERCURE_SUBSCRIBER_JWT_ALG}
+			}
+		}
+		# Pin the OAuth audience to the public hub URL so tokens validate
+		# behind Railway's TLS-terminating proxy, where the backend
+		# request itself arrives over plain HTTP.
+		resource_identifier {$MERCURE_RESOURCE_IDENTIFIER:https://localhost/.well-known/mercure}
+		# Default * allows cross-origin Bearer-token clients. For browser
+		# EventSource with the access-token cookie, set
+		# MERCURE_CORS_ORIGINS to your app's exact origin instead.
+		cors_origins {$MERCURE_CORS_ORIGINS:*}
+		# BoltDB history on the persistent volume: reconnecting
+		# subscribers replay missed updates via Last-Event-ID.
+		transport bolt {
+			path /data/mercure.db
+			size 10000
+			cleanup_frequency 0.3
+		}
+		# Debugger UI at /.well-known/mercure/debug/ — production-safe:
+		# it only uses a token you paste in, it mints nothing.
+		debugger
+		# Subscription events + subscription API (publisher token).
+		subscriptions
+		# Anonymous subscribing is intentionally NOT enabled: every
+		# subscriber needs a token signed with the subscriber key.
+	}
+
+	# Unauthenticated healthcheck for Railway.
+	respond /healthz "ok" 200
+
+	header / Content-Type "text/html; charset=utf-8"
+	respond / `<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Mercure hub</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:44rem;margin:3rem auto;padding:0 1rem;line-height:1.55;color:#17202a}
+code{background:#eef3f6;padding:.1rem .35rem;border-radius:.3rem}
+a{color:#0b7ea4}
+</style>
+<h1>Mercure hub</h1>
+<p>Your real-time hub is running. Publishers POST updates to
+<code>/.well-known/mercure</code> and subscribers receive them over
+Server-Sent Events from the same URL.</p>
+<p>Open the <a href="/.well-known/mercure/debug/">debugger</a> to test
+publishing and subscribing with a token you mint, and read the
+<a href="https://mercure.rocks/docs">Mercure documentation</a> for the
+authorization model: tokens are OAuth 2.0 JWT access tokens whose
+<code>iss</code> is this hub's URL and whose <code>aud</code> is this
+hub's URL plus <code>/.well-known/mercure</code>, signed with the
+publisher or subscriber key from your Railway service variables.</p>
+<p>Anonymous access is off: every publish and subscribe needs a valid
+token.</p>
+</html>`
+
+	respond /robots.txt "User-agent: *
+Disallow: /"
+	respond "Not Found" 404
+}
